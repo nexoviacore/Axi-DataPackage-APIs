@@ -115,8 +115,13 @@ builder.Services.AddSwaggerGen();
 
 builder.Services.AddHttpContextAccessor();
 
+builder.Services.AddHttpClient<AxARMApiHelperService>(client =>
+{
+    client.Timeout = TimeSpan.FromMinutes(10);
+});
 
-builder.Services.AddHttpClient<AxARMApiHelperService>();
+
+//builder.Services.AddHttpClient<AxARMApiHelperService>();
 
 builder.Services.AddScoped<IAxExtend, AxExtend.AxExtend>();
 
@@ -137,6 +142,8 @@ builder.Services.AddScoped<ImportPackageService>();
 builder.Services.AddScoped<EncryptDecrypt>();
 
 builder.Services.AddScoped<CustomPageFileCP>();
+
+builder.Services.AddScoped<AxRedisService>();
 
 var app = builder.Build();
 

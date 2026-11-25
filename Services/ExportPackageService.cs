@@ -368,6 +368,17 @@ namespace AxiDataPackages.Services
                     };
                 }
 
+
+                //
+                if (!string.IsNullOrWhiteSpace(payload.ARMSessionId))
+                {
+                    _logger.LogInformation("ARM SessionID is given in Payload itself so we use it here for all futher operations");
+
+                    _axARMApiHelperService.IsSessionIDInPayload = true;
+
+                    await _axARMApiHelperService.PayloadSessionIDStore(payload.AppName, payload.ARMSessionId);
+                }
+
                 if (payload.Objects == null || (payload.Objects.tstruct == null || payload.Objects.tstruct.Length == 0) &&
                 //(payload.Objects.iview == null || payload.Objects.iview.Length == 0) &&
                 (payload.Objects.cards == null || payload.Objects.cards.Length == 0) &&

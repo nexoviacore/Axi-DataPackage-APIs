@@ -29,6 +29,8 @@ namespace AxiDataPackages.DTO
 
         public string ExportDir { get; set; }
 
+        public string ARMSessionId { get; set; }
+
         public bool trace { get; set; }
 
         public ObjectDTO Objects { get; set; }

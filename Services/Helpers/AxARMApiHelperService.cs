@@ -258,7 +258,10 @@ namespace AxiDataPackages.Services.Helpers
 
         private readonly AxDBService _axDBService;
 
-        public AxARMApiHelperService(HttpClient httpClient, IConfiguration configuration, ILogger<AxARMApiHelperService> logger,AxDBService axdbservice)
+        private readonly AxRedisService _axRedisService;
+        public bool IsSessionIDInPayload { get; set; } = false;
+
+        public AxARMApiHelperService(HttpClient httpClient, IConfiguration configuration, ILogger<AxARMApiHelperService> logger,AxDBService axdbservice, AxRedisService axRedisService)
         {
             _httpClient = httpClient;
 
@@ -267,6 +270,8 @@ namespace AxiDataPackages.Services.Helpers
             _logger = logger;
 
             _axDBService = axdbservice;
+
+            _axRedisService = axRedisService;
 
         }
 
@@ -291,13 +296,27 @@ namespace AxiDataPackages.Services.Helpers
 
                 if (isTokenEmpty || isSessionEmpty || isSessionExpired)
                 {
-                    _logger.LogInformation("Session Expired Or Empty");
-                    _logger.LogInformation("Calling GetToken");
+                    //_logger.LogInformation("Session Expired Or Empty");
+                    //_logger.LogInformation("Calling GetToken");
 
-                    await GetToken(appName, userName, password);
+                    //await GetToken(appName, userName, password);
 
-                    _logger.LogInformation("GetToken Completed");
+                    //_logger.LogInformation("GetToken Completed");
+                    if (!IsSessionIDInPayload)
+                    {
+                        _logger.LogInformation("Session Expired Or Empty");
+                        _logger.LogInformation("Calling GetToken");
+
+                        await GetToken(appName, userName, password);
+
+                        _logger.LogInformation("GetToken Completed");
+                    }
+                    else
+                    {
+                        _logger.LogInformation("SessionID is fetched from payload.");
+                    }
                 }
+           
 
 
                 _logger.LogInformation("Returning Stored SessionId");
@@ -380,6 +399,12 @@ namespace AxiDataPackages.Services.Helpers
         {
 
             _logger.LogInformation("GetToken Started : {appName}", appName);
+
+            if (IsSessionIDInPayload)
+            {
+                _logger.LogInformation("EvenThough payload has sessionid it was a expired session id so we are re-trying again with new session");
+                IsSessionIDInPayload = false;
+            }
             try
             {
                 string urlPrefix = _configuration["armApi:armapiurl"];
@@ -443,7 +468,7 @@ namespace AxiDataPackages.Services.Helpers
 
                 _logger.LogInformation(finalUrl);
 
-                _httpClient.Timeout = TimeSpan.FromMinutes(10);
+                //_httpClient.Timeout = TimeSpan.FromMinutes(10);
 
                 var response = await _httpClient.PostAsync(finalUrl, content);
 
@@ -573,12 +598,19 @@ namespace AxiDataPackages.Services.Helpers
 
                 if (isTokenEmpty || isSessionEmpty || isSessionExpired)
                 {
-                    _logger.LogInformation("Session Expired Or Empty");
-                    _logger.LogInformation("Calling GetToken");
+                    if (!IsSessionIDInPayload)
+                    {
+                        _logger.LogInformation("Session Expired Or Empty");
+                        _logger.LogInformation("Calling GetToken");
 
-                    await GetToken(appName, userName, password);
+                        await GetToken(appName, userName, password);
 
-                    _logger.LogInformation("GetToken Completed");
+                        _logger.LogInformation("GetToken Completed");
+                    }
+                    else
+                    {
+                        _logger.LogInformation("SessionID is fetched from payload.");
+                    }
                 }
 
                 //var result = await AxGetCall(transId, keyField, recordId);
@@ -690,7 +722,7 @@ namespace AxiDataPackages.Services.Helpers
 
                     _logger.LogInformation(finalUrl);
 
-                    _httpClient.Timeout = TimeSpan.FromMinutes(10);
+                   // _httpClient.Timeout = TimeSpan.FromMinutes(10);
 
                     var response = await _httpClient.SendAsync(request);
 
@@ -856,6 +888,51 @@ namespace AxiDataPackages.Services.Helpers
                 throw;
             }
         }
+
+
+        ////
+        public async Task PayloadSessionIDStore(string appName, string payloadSessionId)
+        {
+            _logger.LogInformation("PayloadSessionIDStore started");
+
+            try
+            {
+                var redisResult = await _axRedisService.GetRedisValue(appName, payloadSessionId);
+
+                //var redisData =
+                //    JsonConvert.DeserializeObject<Dictionary<string, string>>(redisResult);
+
+                //if (redisData == null ||
+                //    !redisData.ContainsKey("ARM_Token") ||
+                //    !redisData.ContainsKey("ARM_SessionId"))
+                //{
+                //    _logger.LogWarning("Redis response does not contain valid session credentials");
+                //    throw new Exception("Invalid Redis session credentials");
+                //}
+                if (!redisResult.IsSuccess)
+                {
+                    _logger.LogWarning("Redis response does not contain valid session credentials");
+
+                    IsSessionIDInPayload = false;
+
+                    //throw new Exception("Invalid Redis session credentials");
+                }
+                else
+                {
+
+                    _signinCredential.Token = redisResult.ARM_TOKEN;
+                    _signinCredential.SessionId = redisResult.ARM_SessionID;
+
+                    _logger.LogInformation("Payload session credentials stored successfully");
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error while retrieving payload session credentials");
+                throw;
+            }
+        }
+
     }
 
     public class SigninCredential
