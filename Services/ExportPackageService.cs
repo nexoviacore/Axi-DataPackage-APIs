@@ -460,6 +460,31 @@ namespace AxiDataPackages.Services
                 //};
 
 
+                ///Definitions exclude check
+                Dictionary<string, bool> excludeOptions = new Dictionary<string, bool>()
+                {
+                    { "peg", true },
+                    { "notification", true },
+                    { "permission", true }
+                };
+
+                if (payload.Exclude == null || !payload.Exclude.Any())
+                {
+                    _logger.LogInformation("Exclude is empty or not provided. Using default values.");
+                }
+                else
+                {
+                    foreach (var item in payload.Exclude)
+                    {
+                        if (excludeOptions.ContainsKey(item.ToLower()))
+                        {
+                            _logger.LogInformation("{ExcludeKey} is present in payload.Exclude. Setting it to false.", item);
+                            excludeOptions[item.ToLower()] = false;
+                        }
+                    }
+                }
+
+
                 string[] objectTypes =
                 {
                     "axvars","ads","tstruct",//"iview",
@@ -654,259 +679,285 @@ namespace AxiDataPackages.Services
                             {
                                 case "tstruct":
 
+
                                     //notification
-                                    _logger.LogInformation("Calling ExportNotification");
 
-                                    var notificationData = await _packageHelperService.ExportNotification(objectValues[i]);
-
-                                    _logger.LogInformation("ExportNotification Completed");
-
-                                    successCheck = notificationData.success;
-
-                                    recordId = notificationData.recordId;
-
-                                    tableName = notificationData.tableName;
-
-                                    _logger.LogDebug("Export Notification for Object : {object} \n {result}", objectValues[i], JsonConvert.SerializeObject(notificationData, Formatting.Indented));
-
-
-
-                                    if (successCheck)
+                                    if (excludeOptions["notification"])
                                     {
-                                        for (int j = 0; j < recordId.Length; j++)
+
+                                        _logger.LogInformation("Calling ExportNotification");
+
+                                        var notificationData = await _packageHelperService.ExportNotification(objectValues[i]);
+
+                                        _logger.LogInformation("ExportNotification Completed");
+
+                                        successCheck = notificationData.success;
+
+                                        recordId = notificationData.recordId;
+
+                                        tableName = notificationData.tableName;
+
+                                        _logger.LogDebug("Export Notification for Object : {object} \n {result}", objectValues[i], JsonConvert.SerializeObject(notificationData, Formatting.Indented));
+
+
+
+                                        if (successCheck)
                                         {
-                                            try
+                                            for (int j = 0; j < recordId.Length; j++)
                                             {
-                                                _logger.LogInformation("Calling GetAxData Table : {tableName} RecordId : {recordId}", tableName[j], recordId[j]);
-
-                                                string axGetData = await _axARMApiHelperService.GetAxData(appName, tableName[j], recordId[j], "recordid", userName, userPassword);
-
-                                                _logger.LogInformation("GetAxData Completed");
-
-                                                //var Sessionid = _axARMApiHelperService.GetStoredSessionID();
-
-                                                string Sessionid = await _axARMApiHelperService.GetStoredSessionID(appName, userName, userPassword);
-
-                                                //var jsonDataAxGet = JsonConvert.DeserializeObject(axGetData);
-
-                                                JObject jsonDataAxGet = JObject.Parse(axGetData);
-
-                                                object axputConvert;
-
-                                                if (Sessionid != null)
+                                                try
                                                 {
+                                                    _logger.LogInformation("Calling GetAxData Table : {tableName} RecordId : {recordId}", tableName[j], recordId[j]);
 
-                                                    axputConvert = _axPutConversion.AxGetToPutConversion(Sessionid, tableName[j], jsonDataAxGet, objectValues[i],true);
+                                                    string axGetData = await _axARMApiHelperService.GetAxData(appName, tableName[j], recordId[j], "recordid", userName, userPassword);
 
-                                                    _logger.LogInformation("AxPutConversion Completed");
+                                                    _logger.LogInformation("GetAxData Completed");
+
+                                                    //var Sessionid = _axARMApiHelperService.GetStoredSessionID();
+
+                                                    string Sessionid = await _axARMApiHelperService.GetStoredSessionID(appName, userName, userPassword);
+
+                                                    //var jsonDataAxGet = JsonConvert.DeserializeObject(axGetData);
+
+                                                    JObject jsonDataAxGet = JObject.Parse(axGetData);
+
+                                                    object axputConvert;
+
+                                                    if (Sessionid != null)
+                                                    {
+
+                                                        axputConvert = _axPutConversion.AxGetToPutConversion(Sessionid, tableName[j], jsonDataAxGet, objectValues[i], true);
+
+                                                        _logger.LogInformation("AxPutConversion Completed");
+                                                    }
+                                                    else
+                                                    {
+                                                        throw new Exception($"GetAxData failed - sessionId is empty for AxPut Conversion{objectType},{objectValues[i]}");
+                                                    }
+
+
+                                                    dynamic convertResult = axputConvert;
+
+                                                    if (convertResult.success)
+                                                    {
+                                                        _logger.LogInformation("Adding Payload To CurrentPayloads");
+
+                                                        currentPayloads.Add(convertResult.message);
+
+                                                        _logger.LogInformation("Adding Payload To AllPayloads");
+
+                                                        AllPayloads.Add(convertResult.message);
+                                                    }
+                                                    else
+                                                    {
+                                                        throw new Exception(convertResult.message.ToString());
+                                                    }
+
+                                                    //var jsonData = JsonConvert.DeserializeObject(axGetData);
+
+                                                    //currentPayloads.Add(jsonData);
+
+                                                    //AllPayloads.Add(jsonData);
                                                 }
-                                                else
+                                                //catch (Exception ex)
+                                                //{
+                                                //    throw new Exception($"GetAxData failed for table : {tableName[j]} and recordId : {recordId[j]} - {ex.Message}");
+                                                //}
+                                                catch (Exception ex)
                                                 {
-                                                    throw new Exception($"GetAxData failed - sessionId is empty for AxPut Conversion{objectType},{objectValues[i]}");
+                                                    _logger.LogError(ex, "GetAxData Failed");
+
+                                                    throw new Exception($"GetAxData failed {objectType},{objectValues[i]} - {ex.Message}");
                                                 }
-
-
-                                                dynamic convertResult = axputConvert;
-
-                                                if (convertResult.success)
-                                                {
-                                                    _logger.LogInformation("Adding Payload To CurrentPayloads");
-
-                                                    currentPayloads.Add(convertResult.message);
-
-                                                    _logger.LogInformation("Adding Payload To AllPayloads");
-
-                                                    AllPayloads.Add(convertResult.message);
-                                                }
-                                                else
-                                                {
-                                                    throw new Exception(convertResult.message.ToString());
-                                                }
-
-                                                //var jsonData = JsonConvert.DeserializeObject(axGetData);
-
-                                                //currentPayloads.Add(jsonData);
-
-                                                //AllPayloads.Add(jsonData);
-                                            }
-                                            //catch (Exception ex)
-                                            //{
-                                            //    throw new Exception($"GetAxData failed for table : {tableName[j]} and recordId : {recordId[j]} - {ex.Message}");
-                                            //}
-                                            catch (Exception ex)
-                                            {
-                                                _logger.LogError(ex, "GetAxData Failed");
-
-                                                throw new Exception($"GetAxData failed {objectType},{objectValues[i]} - {ex.Message}");
                                             }
                                         }
+                                    }
+                                    else
+                                    {
+                                        _logger.LogInformation("Notification is excluded.");
                                     }
 
                                     //permission
-                                    _logger.LogInformation("Calling ExportUserPermissions");
 
-                                    var permissionData = await _packageHelperService.ExportUserPermissions(objectValues[i]);
-
-                                    _logger.LogInformation("ExportUserPermissions Completed");
-
-                                    _logger.LogDebug("Export Permission for Object : {object} \n {result}", objectValues[i], JsonConvert.SerializeObject(permissionData, Formatting.Indented));
-
-                                    successCheck = permissionData.success;
-
-                                    recordId = permissionData.recordId;
-
-                                    tableName = permissionData.tableName;
-
-
-                                    if (successCheck)
+                                    if (excludeOptions["permission"])
                                     {
-                                        for (int j = 0; j < recordId.Length; j++)
+                                        _logger.LogInformation("Calling ExportUserPermissions");
+
+                                        var permissionData = await _packageHelperService.ExportUserPermissions(objectValues[i]);
+
+                                        _logger.LogInformation("ExportUserPermissions Completed");
+
+                                        _logger.LogDebug("Export Permission for Object : {object} \n {result}", objectValues[i], JsonConvert.SerializeObject(permissionData, Formatting.Indented));
+
+                                        successCheck = permissionData.success;
+
+                                        recordId = permissionData.recordId;
+
+                                        tableName = permissionData.tableName;
+
+
+                                        if (successCheck)
                                         {
-                                            try
+                                            for (int j = 0; j < recordId.Length; j++)
                                             {
-                                                _logger.LogInformation("Calling GetAxData Table : {tableName} RecordId : {recordId}", tableName[j], recordId[j]);
-
-                                                string axGetData = await _axARMApiHelperService.GetAxData(appName, tableName[j], recordId[j], "recordid", userName, userPassword);
-
-                                                _logger.LogInformation("GetAxData Completed");
-
-                                                //var Sessionid = _axARMApiHelperService.GetStoredSessionID();
-
-                                                string Sessionid = await _axARMApiHelperService.GetStoredSessionID(appName, userName, userPassword);
-
-                                                //var jsonDataAxGet = JsonConvert.DeserializeObject(axGetData);
-
-                                                JObject jsonDataAxGet = JObject.Parse(axGetData);
-
-                                                object axputConvert;
-
-                                                if (Sessionid != null)
+                                                try
                                                 {
-                                                    axputConvert = _axPutConversion.AxGetToPutConversion(Sessionid, tableName[j], jsonDataAxGet, objectValues[i],true);
+                                                    _logger.LogInformation("Calling GetAxData Table : {tableName} RecordId : {recordId}", tableName[j], recordId[j]);
 
-                                                    _logger.LogInformation("AxPutConversion Completed");
+                                                    string axGetData = await _axARMApiHelperService.GetAxData(appName, tableName[j], recordId[j], "recordid", userName, userPassword);
+
+                                                    _logger.LogInformation("GetAxData Completed");
+
+                                                    //var Sessionid = _axARMApiHelperService.GetStoredSessionID();
+
+                                                    string Sessionid = await _axARMApiHelperService.GetStoredSessionID(appName, userName, userPassword);
+
+                                                    //var jsonDataAxGet = JsonConvert.DeserializeObject(axGetData);
+
+                                                    JObject jsonDataAxGet = JObject.Parse(axGetData);
+
+                                                    object axputConvert;
+
+                                                    if (Sessionid != null)
+                                                    {
+                                                        axputConvert = _axPutConversion.AxGetToPutConversion(Sessionid, tableName[j], jsonDataAxGet, objectValues[i], true);
+
+                                                        _logger.LogInformation("AxPutConversion Completed");
+                                                    }
+                                                    else
+                                                    {
+                                                        throw new Exception($"GetAxData failed - sessionId is empty for AxPut Conversion{objectType},{objectValues[i]}");
+                                                    }
+
+
+                                                    dynamic convertResult = axputConvert;
+
+                                                    if (convertResult.success)
+                                                    {
+                                                        _logger.LogInformation("Adding Payload To CurrentPayloads");
+
+                                                        currentPayloads.Add(convertResult.message);
+
+                                                        _logger.LogInformation("Adding Payload To AllPayloads");
+
+                                                        AllPayloads.Add(convertResult.message);
+                                                    }
+                                                    else
+                                                    {
+                                                        throw new Exception(convertResult.message.ToString());
+                                                    }
+
+                                                    //var jsonData = JsonConvert.DeserializeObject(axGetData);
+
+                                                    //currentPayloads.Add(jsonData);
+
+                                                    //AllPayloads.Add(jsonData);
                                                 }
-                                                else
+                                                catch (Exception ex)
                                                 {
-                                                    throw new Exception($"GetAxData failed - sessionId is empty for AxPut Conversion{objectType},{objectValues[i]}");
+                                                    _logger.LogError(ex, "GetAxData Failed");
+
+                                                    throw new Exception($"GetAxData failed {objectType},{objectValues[i]} - {ex.Message}");
                                                 }
-
-
-                                                dynamic convertResult = axputConvert;
-
-                                                if (convertResult.success)
-                                                {
-                                                    _logger.LogInformation("Adding Payload To CurrentPayloads");
-
-                                                    currentPayloads.Add(convertResult.message);
-
-                                                    _logger.LogInformation("Adding Payload To AllPayloads");
-
-                                                    AllPayloads.Add(convertResult.message);
-                                                }
-                                                else
-                                                {
-                                                    throw new Exception(convertResult.message.ToString());
-                                                }
-
-                                                //var jsonData = JsonConvert.DeserializeObject(axGetData);
-
-                                                //currentPayloads.Add(jsonData);
-
-                                                //AllPayloads.Add(jsonData);
-                                            }
-                                            catch (Exception ex)
-                                            {
-                                                _logger.LogError(ex, "GetAxData Failed");
-
-                                                throw new Exception($"GetAxData failed {objectType},{objectValues[i]} - {ex.Message}");
                                             }
                                         }
                                     }
+                                    else
+                                    {
+                                        _logger.LogInformation("Permission is excluded.");
+                                    }
+
+
 
                                     //peg
-                                    _logger.LogInformation("Calling ExportPEG");
-
-                                    var pegData = await _packageHelperService.ExportPEG(objectValues[i]);
-
-                                    _logger.LogInformation("ExportPEG Completed");
-
-                                    _logger.LogDebug("Export PEG for Object : {object} \n {result}", objectValues[i], JsonConvert.SerializeObject(pegData, Formatting.Indented));
-
-                                    successCheck = pegData.success;
-
-                                    recordId = pegData.recordId;
-
-                                    tableName = pegData.tableName;
-
-
-                                    if (successCheck)
+                                    if (excludeOptions["peg"])
                                     {
-                                        for (int j = 0; j < recordId.Length; j++)
+                                        _logger.LogInformation("Calling ExportPEG");
+
+                                        var pegData = await _packageHelperService.ExportPEG(objectValues[i]);
+
+                                        _logger.LogInformation("ExportPEG Completed");
+
+                                        _logger.LogDebug("Export PEG for Object : {object} \n {result}", objectValues[i], JsonConvert.SerializeObject(pegData, Formatting.Indented));
+
+                                        successCheck = pegData.success;
+
+                                        recordId = pegData.recordId;
+
+                                        tableName = pegData.tableName;
+
+
+                                        if (successCheck)
                                         {
-                                            try
+                                            for (int j = 0; j < recordId.Length; j++)
                                             {
-                                                _logger.LogInformation("Calling GetAxData Table : {tableName} RecordId : {recordId}", tableName[j], recordId[j]);
-
-                                                string axGetData = await _axARMApiHelperService.GetAxData(appName, tableName[j], recordId[j], "recordid", userName, userPassword);
-
-                                                _logger.LogInformation("GetAxData Completed");
-
-                                                //var Sessionid = _axARMApiHelperService.GetStoredSessionID();
-
-                                                string Sessionid = await _axARMApiHelperService.GetStoredSessionID(appName, userName, userPassword);
-
-                                                //var jsonDataAxGet = JsonConvert.DeserializeObject(axGetData);
-
-                                                JObject jsonDataAxGet = JObject.Parse(axGetData);
-
-                                                object axputConvert;
-
-                                                if (Sessionid != null)
+                                                try
                                                 {
+                                                    _logger.LogInformation("Calling GetAxData Table : {tableName} RecordId : {recordId}", tableName[j], recordId[j]);
 
-                                                    axputConvert = _axPutConversion.AxGetToPutConversion(Sessionid, tableName[j], jsonDataAxGet, objectValues[i], true);
+                                                    string axGetData = await _axARMApiHelperService.GetAxData(appName, tableName[j], recordId[j], "recordid", userName, userPassword);
 
-                                                    _logger.LogInformation("AxPutConversion Completed");
+                                                    _logger.LogInformation("GetAxData Completed");
+
+                                                    //var Sessionid = _axARMApiHelperService.GetStoredSessionID();
+
+                                                    string Sessionid = await _axARMApiHelperService.GetStoredSessionID(appName, userName, userPassword);
+
+                                                    //var jsonDataAxGet = JsonConvert.DeserializeObject(axGetData);
+
+                                                    JObject jsonDataAxGet = JObject.Parse(axGetData);
+
+                                                    object axputConvert;
+
+                                                    if (Sessionid != null)
+                                                    {
+
+                                                        axputConvert = _axPutConversion.AxGetToPutConversion(Sessionid, tableName[j], jsonDataAxGet, objectValues[i], true);
+
+                                                        _logger.LogInformation("AxPutConversion Completed");
+                                                    }
+                                                    else
+                                                    {
+                                                        throw new Exception($"GetAxData failed - sessionId is empty for AxPut Conversion{objectType},{objectValues[i]}");
+                                                    }
+
+
+                                                    dynamic convertResult = axputConvert;
+
+                                                    if (convertResult.success)
+                                                    {
+                                                        _logger.LogInformation("Adding Payload To CurrentPayloads");
+
+                                                        currentPayloads.Add(convertResult.message);
+
+                                                        _logger.LogInformation("Adding Payload To AllPayloads");
+
+                                                        AllPayloads.Add(convertResult.message);
+                                                    }
+                                                    else
+                                                    {
+                                                        throw new Exception(convertResult.message.ToString());
+                                                    }
+
+                                                    //var jsonData = JsonConvert.DeserializeObject(axGetData);
+
+                                                    //currentPayloads.Add(jsonData);
+
+                                                    //AllPayloads.Add(jsonData);
                                                 }
-                                                else
+                                                catch (Exception ex)
                                                 {
-                                                    throw new Exception($"GetAxData failed - sessionId is empty for AxPut Conversion{objectType},{objectValues[i]}");
+                                                    _logger.LogError(ex, "GetAxData Failed");
+
+                                                    throw new Exception($"GetAxData failed {objectType},{objectValues[i]} - {ex.Message}");
                                                 }
-
-
-                                                dynamic convertResult = axputConvert;
-
-                                                if (convertResult.success)
-                                                {
-                                                    _logger.LogInformation("Adding Payload To CurrentPayloads");
-
-                                                    currentPayloads.Add(convertResult.message);
-
-                                                    _logger.LogInformation("Adding Payload To AllPayloads");
-
-                                                    AllPayloads.Add(convertResult.message);
-                                                }
-                                                else
-                                                {
-                                                    throw new Exception(convertResult.message.ToString());
-                                                }
-
-                                                //var jsonData = JsonConvert.DeserializeObject(axGetData);
-
-                                                //currentPayloads.Add(jsonData);
-
-                                                //AllPayloads.Add(jsonData);
-                                            }
-                                            catch (Exception ex)
-                                            {
-                                                _logger.LogError(ex, "GetAxData Failed");
-
-                                                throw new Exception($"GetAxData failed {objectType},{objectValues[i]} - {ex.Message}");
                                             }
                                         }
                                     }
-
+                                    else
+                                    {
+                                        _logger.LogInformation("PEG is excluded.");
+                                    }
 
                                     //printform
                                     //try
@@ -1976,8 +2027,10 @@ namespace AxiDataPackages.Services
                     success = true,
                     message = "Data fetched successfully",
                     hasData = resultpayload.Count > 0,
+                    hasaxidata = AllPayloads.Count>0,
                     resultpayload
                 };
+
             }
             catch (Exception ex)
             {

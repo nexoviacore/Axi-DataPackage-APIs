@@ -31,6 +31,8 @@ namespace AxiDataPackages.DTO
 
         public string ARMSessionId { get; set; }
 
+        public string[]? Exclude { get; set; }
+
         public bool trace { get; set; }
 
         public ObjectDTO Objects { get; set; }

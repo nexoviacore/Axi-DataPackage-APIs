@@ -235,26 +235,34 @@ namespace AxiDataPackages.Controllers
                     {
                         string filePath = Path.Combine(path, payload.PackageName + "_" + payload.PackageVersion + ".axidata");
 
-                        _logger.LogInformation("Creating Export File : {filePath}", filePath);
-
-                        if (!System.IO.File.Exists(filePath))
+                        if (response.hasaxidata)
                         {
-                            using (System.IO.File.Create(filePath))
-                            {
-                            }
 
-                            _logger.LogInformation("Export File Created Successfully");
+                            _logger.LogInformation("Creating Export File : {filePath}", filePath);
+
+                            if (!System.IO.File.Exists(filePath))
+                            {
+                                using (System.IO.File.Create(filePath))
+                                {
+                                }
+
+                                _logger.LogInformation("Export File Created Successfully");
+                            }
+                        }
+                        else
+                        {
+                            _logger.LogInformation("Export File .axidata is skipped as not definitions were not found");
                         }
 
-                        //string finalResult = JsonConvert.SerializeObject(result,Formatting.Indented);
+                            //string finalResult = JsonConvert.SerializeObject(result,Formatting.Indented);
 
-                        //_logger.LogInformation("Final Export Result : {result}",finalResult);
+                            //_logger.LogInformation("Final Export Result : {result}",finalResult);
 
-                        //System.IO.File.WriteAllText(filePath,finalResult);
+                            //System.IO.File.WriteAllText(filePath,finalResult);
 
-                        //_logger.LogInformation("Export Json Written Successfully");
+                            //_logger.LogInformation("Export Json Written Successfully");
 
-                        JObject resultObj = JObject.Parse(JsonConvert.SerializeObject(result));
+                            JObject resultObj = JObject.Parse(JsonConvert.SerializeObject(result));
 
                         //JArray ddlA = (JArray)resultObj["resultObj"]["ddlscripts"];
 
@@ -289,9 +297,13 @@ namespace AxiDataPackages.Controllers
 
                         //string encryptedResult = _encryptDecrypt.EncryptImplementation(finalResult);
 
-                       // _logger.LogInformation("Export Result Encrypted Successfully");
+                        // _logger.LogInformation("Export Result Encrypted Successfully");
 
-                        System.IO.File.WriteAllText(filePath, finalResult);
+                        if (response.hasaxidata)
+                        {
+
+                            System.IO.File.WriteAllText(filePath, finalResult);
+                        }
 
                         string scriptFolder = Path.Combine(path, "Scripts");
 
